@@ -1,0 +1,84 @@
+import { expect, test } from '@playwright/test';
+
+test('all seven demo tools connect on mobile and print without chrome', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Protect your property/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Explore the free demo' }).click();
+  const nav = page.getByRole('navigation', { name: 'Workspace tools' });
+  const go = (name: string) => nav.getByRole('button', { name, exact: true }).click();
+  await go('Risk & readiness');
+  await expect(page.getByText('Critical actions remain open', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Emergency information sheet', exact: true }).click();
+  await expect(page.getByLabel('Document template')).toHaveValue('Emergency information sheet');
+  await page.getByRole('button', { name: 'Review document' }).click();
+  await expect(page.getByLabel('Report content')).toHaveValue(/Confirm verified emergency/);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.hs-print')).toBeVisible();
+  await expect(nav).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await go('Policy & listing audit');
+  await page.getByRole('button', { name: 'Review wording' }).click();
+  await expect(page.getByLabel('Report content')).toHaveValue(/Cleaner turnover checklist/);
+  await page.getByRole('button', { name: 'Open cleaner checklist' }).click();
+  await page.getByRole('button', { name: 'Create checklist' }).click();
+  await page.getByRole('checkbox', { name: 'Complete task 1' }).check();
+  await page.getByRole('button', { name: 'Save checklist' }).click();
+  await expect(page.getByText('Sample saved for this demo visit.')).toBeVisible();
+  await go('Incidents & disputes');
+  await page.getByRole('button', { name: 'Prepare incident report' }).click();
+  await expect(page.getByLabel('Report content')).toHaveValue(/185\.50/);
+  await page.getByRole('button', { name: 'Draft reimbursement communication' }).click();
+  await expect(page.getByLabel('Verified details')).toHaveValue(/Table repair/);
+  await page.getByRole('button', { name: 'Prepare message' }).click();
+  await expect(page.getByLabel('Report content')).toHaveValue(/Table repair/);
+  await go('Incidents & disputes');
+  await page.getByRole('button', { name: 'Calculate recovery shortfall' }).click();
+  await page.getByRole('button', { name: 'Calculate', exact: true }).click();
+  await expect(page.getByText(/CAD.*185\.50/).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+});
+test('paid workspace UI creates, exports, deletes and restores a local property', async ({ page }) => {
+  await page.route('**/api/access', (route) =>
+    route.fulfill({
+      json: {
+        signedIn: true,
+        active: true,
+        remaining: 20,
+        workspaceId: 'user_browser_fixture',
+        aiEnabled: false,
+      },
+    }),
+  );
+  await page.goto('/workspace');
+  await page.getByRole('button', { name: 'Create a property', exact: true }).click();
+  await page.getByLabel('Property name').fill('Harbour Lodge');
+  await page.getByLabel('Country', { exact: true }).fill('Peru');
+  await page.getByLabel('Currency code').fill('PEN');
+  await page.getByRole('button', { name: 'Save property' }).click();
+  await expect(page.getByRole('heading', { name: 'Harbour Lodge' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Harbour Lodge' })).toBeVisible();
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export workspace' }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe('hostshield-workspace.json');
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Delete local workspace' }).click();
+  await expect(page.getByText('Local workspace deleted.')).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles((await file.path())!);
+  await expect(page.getByRole('heading', { name: 'Harbour Lodge' })).toBeVisible();
+  await page.goto('/demo');
+  await expect(page.getByRole('heading', { name: 'Juniper House' })).toBeVisible();
+  await expect(page.getByText('Harbour Lodge')).toHaveCount(0);
+});
+test('anonymous visitor sees restoration and public privacy, never paid tools', async ({ page }) => {
+  await page.goto('/workspace');
+  await expect(page.getByRole('link', { name: 'Sign in with Whop' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Workspace tools' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Privacy', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Privacy and product terms' })).toBeVisible();
+});

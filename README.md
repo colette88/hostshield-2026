@@ -1,52 +1,42 @@
-# HostShield 2026
+# HostShield Pro
 
-Next.js 16 App Router, strict TypeScript, Tailwind CSS, OpenAI JSON generation, HMAC-signed browser credits, and Payhip license verification.
+HostShield Pro is Provision Studio’s hospitality operations workspace. Its seven connected tools cover risk and readiness, policies and listings, guest communications, incident preparation, documents, checklists and financial protection. The free demo uses a fictional property and saves nothing to browser storage. Paid workspaces can manage multiple properties. Airbnb filing preparation is optional and uses the user’s own verified filing date.
 
-## Run and deploy
+## Browser-based launch checklist
 
-Node 20.9+ required.
+Keep the current production deployment serving customers until the following checks pass. Use an isolated Vercel preview and Whop’s sandbox for the first round. Sandbox and production have separate identities, keys, products and payment activity.
 
-```sh
-npm ci
-cp .env.example .env.local
-# Supply real service credentials in .env.local
-npm run dev
-npm test
-npm run lint
-npm run typecheck
-npm run build
-npm start
-```
+| Step | Where | Required settings | How to verify |
+| --- | --- | --- | --- |
+| 1 | [Vercel project Storage](https://vercel.com/colettesprojects/hostshield-2026) | Connect a commercial-eligible Neon database, using the free tier if eligible. Connect a separate database or branch to Preview. Ensure Vercel exposes the pooled URL as the **secret** `DATABASE_URL`. | Vercel lists the integration and variable in its intended environment. HostShield creates its own schema on first authenticated use. |
+| 2 | [Whop dashboard](https://whop.com/dashboard) · Products | Create HostShield Pro and a **one-time**, non-expiring plan for **USD 19.99**. Copy the hosted HTTPS checkout link, `prod_…` product ID and `plan_…` variant ID. Copy the selling account `biz_…` ID from its dashboard. These values are non-secret. | Hosted checkout shows the price once and identifies HostShield Pro. |
+| 3 | [Whop Developer](https://whop.com/dashboard/developer) · Apps → OAuth and API keys | Create/select an OAuth app. Add `https://YOUR_HOST/api/access/callback` to its exact allowed redirect list and enable `openid`. Copy the non-secret `app_…` client ID. Create an account API key with the `payment:basic:read` permission. Copy the **secret** key. The OAuth flow uses documented PKCE and bearer UserInfo. | Whop authorizes the same account that buys the product and returns to the registered host. |
+| 4 | Whop Developer → Webhooks | Create an account-scoped webhook at `https://YOUR_HOST/api/webhooks/whop` and select `payment.succeeded`, `refund.created`, `refund.updated`, `dispute.created`, `dispute.updated`, `membership.activated`, and `membership.updated` where offered. Copy its **secret**. Use API version date `2026-12-04-2` if selectable. Make the preview webhook reachable to Whop. | A sandbox event reaches the webhook and returns HTTP 200. Failed signatures return 401. |
+| 5 | Vercel → Settings → Environment Variables | Enter `APP_URL`, `WHOP_CHECKOUT_URL`, `WHOP_ACCOUNT_ID`, `WHOP_CLIENT_ID`, `WHOP_PRODUCT_IDS`, `WHOP_VARIANT_IDS`, **secret** `WHOP_API_KEY`, **secret** `WHOP_WEBHOOK_SECRET`, and a generated **secret** `SESSION_SECRET` with at least 32 random characters. Set `HOSTSHIELD_PRICE_CENTS=1999`, `AI_INCLUDED_CREDITS=20`, and optionally **secret** `OPENAI_API_KEY` with `OPENAI_MODEL=gpt-4o-mini`. Set `WHOP_SANDBOX=true` in the isolated sandbox preview only. | Vercel redeploys the preview with the chosen variables. The landing page displays the intended price and links to Whop. |
+| 6 | [Whop sandbox](https://sandbox.whop.com/dashboard/developer) → HostShield preview | Buy with a Whop sandbox test account. Verify unpaid users stay gated, the buyer restores access in a fresh browser, one validated generation consumes one credit, and a full refund revokes access. Verify dispute events in the sandbox where supported. | Compare HostShield access and balance before and after the events. Never enter real payment details in sandbox. |
+| 7 | GitHub PR → Vercel · production | After sandbox verification and required GitHub checks, configure Production with live values, merge, and let the existing Vercel project deploy. Perform an owner-controlled live purchase, restore, and refund before opening unrestricted sales. | Check both Whop event history and the production workspace. Retain the prior deployment for rollback. |
 
-Deploy to a Node-compatible host (for example Vercel) or build the included Dockerfile. This application needs server routes; it cannot be deployed as a static export. `NEXT_PUBLIC_CHECKOUT_URL` must be present at build time. The remaining environment variables are server secrets. Generate `TRIAL_SIGNING_SECRET` with `openssl rand -hex 32`. Production fails closed without a secret of at least 32 characters; the requested default is development-only.
+Reuse the same checkout, OAuth and account values across the app via environment variables. An authorised bundle can be added by including both its product ID and its eligible one-time plan ID in the comma-separated allowlists. No shared external login service is needed.
 
-- `OPENAI_API_KEY`: access to gpt-4o-mini.
-- `TRIAL_SIGNING_SECRET`: HMAC signing key.
-- `NEXT_PUBLIC_CHECKOUT_URL`: real Payhip /b/PRODUCT URL.
-- `PAYHIP_PRODUCT_KEY`: Payhip legacy API credential for the payhip-api-key header.
+## Commercial design and privacy
 
-## Implemented
+- Whop OAuth uses a signed short-lived HttpOnly state cookie, PKCE and UserInfo subject. Application session tokens are random and stored as hashes in PostgreSQL. Checkout parameters, email and browser storage cannot grant access.
+- Access is based on a settled one-time payment for the signed-in user, selling account, allowed product and allowed plan. Fully refunded payments and open or lost disputes are ineligible. Partial refunds preserve access. Signed webhook notifications invalidate relevant cached checks and are recorded once. Reads of current Whop payment state remain authoritative if an event is unavailable. A configured paid payment can be checked from any browser. If Whop becomes unavailable, stale checks fail closed.
+- PostgreSQL serializes per-account AI reservations and atomically records validated completions and decrements. There is one generation in flight and a 12-attempt hourly limit per buyer. A successful request ID cannot spend a second credit. Failed or interrupted runs do not consume a credit. Replay results are encrypted and accessible for one hour; expired content is cleared during later usage. Transaction identifiers are retained independently.
+- Property details, reports and checklists live in the signed-in account’s browser storage. They do not sync. Use export/import to transfer them. Removing site data can erase the workspace. Users can export before deletion. The free demo never reads or writes those records.
+- Optional AI sends selected content and context to OpenAI. Never include sensitive evidence, guest IDs, payment information or access codes. HostShield does not send reports to guests, submit claims, verify legal obligations, or certify safety.
+- Purchase eligibility is checked using the [current Whop payments API](https://docs.whop.com/api-reference/payments/list-payments), [OAuth guide](https://docs.whop.com/developer/guides/oauth), and [signed webhook guide](https://docs.whop.com/developer/guides/webhooks). The commercial flow is separate from the platform-independent workspace.
 
-- Rules audit: exact quote validation, score and potential-risk label, violations/fixes, rewritten standard/additional rules, checkout message and cleaner checklist.
-- Claim drafts: incident-specific evidence checklist, neutral guest message, adjuster narrative, and UTC calendar-day 14/30-day planning dates with overdue states.
-- Responsive workspace, sample inputs, accessible labeled controls and native upgrade dialog, copy controls, print stylesheet, reduced-motion support and explicit failures.
-- Two free generations and 100 Pro generations in HTTP-only signed cookies. Only successful schema-validated reports deduct a credit. JSON schemas constrain input/output; prompts treat input as untrusted data.
-- Payhip validation, server-only secrets, same-origin write checks, service timeouts and security headers.
+## AI allowance and costs
 
-## Policy and integration decisions
+The default offer is 20 successful AI generations per purchasing Whop account, granted once. No recurring HostShield charge. Templates and tools consume zero credits. Requests have a bounded payload, a 2,400-token completion cap, and a 24-second provider timeout. Retrying after an explicit provider failure requires a new attempt. Ambiguous client network failures reuse the original request identifier.
 
-The pasted brief asserts future Airbnb policy details. These have not been independently verified during this task. The UI and AI prompts identify the supplied framework as assumptions, avoid guaranteed compliance/penalties/reimbursement, and point to Airbnb's current terms. Review the substantive framework against official current terms before commercial launch. The evidence checklist recommends preserving raw originals and metadata, without asserting that every phone enhancement universally invalidates a claim. Filing dates are planning aids; confirm applicable terms and timezones.
+At [OpenAI’s GPT-4o-mini pricing](https://openai.com/api/pricing/), USD 0.15 per million input tokens and USD 0.60 per million output tokens, a 4,000-input/1,500-output-token job costs about USD 0.0015, or USD 0.03 for 20. A budgeting ceiling of 16,000 input and 2,400 output tokens is about USD 0.00384 per attempt, or USD 0.0768 for 20 successful attempts, before failed attempts, taxes or price changes. Validate the rate before changing models. Whop publishes a domestic card rate of 2.7% + USD 0.30 (about USD 0.84 on USD 19.99), with other rates depending on payment method, geography and account. The [Whop pricing page](https://whop.com/pricing/) lists published rates. Existing Vercel commercial hosting terms still apply. No new paid service is required by this branch.
 
-The supplied Payhip URL `https://payhip.com{slug}&license_key=...` is malformed. Activation instead uses `https://payhip.com/api/v1/license/verify?product_link=SLUG&license_key=KEY` and the requested `payhip-api-key` header. Live verification must be checked with your product credential and license before selling passes.
+## Policy references
 
-## Accounting limits before commercial launch
+The only platform-specific sources currently presented are Airbnb’s [Host Damage Protection overview](https://www.airbnb.com/help/article/279) and [Host Damage Protection Terms](https://www.airbnb.com/help/article/2869), reviewed December 4, 2026. Their scope and limitations are recorded in `src/lib/references.ts`. No filing deadline is hard-coded. Users enter a date after verifying the terms for their booking. All other findings are general operations guidance. Obtain local professional or regulatory confirmation when needed.
 
-Cookie-only balances follow the requested architecture but are not authoritative financial accounting. Clearing cookies creates another free trial; replaying an old signed cookie or concurrent requests can restore/spend the same balance. Reuse is blocked only in the current browser state. License credits do not synchronize across devices. A five-year browser retention period is used; browsers can still delete cookies. Activating a different valid key replaces the balance with 100.
+## Development and verification
 
-Before selling at scale, implement authenticated accounts, a transactional shared credit ledger, unique license redemption, request idempotency and durable rate limiting. This project must not be represented as tamper-proof monetization. It does not upload evidence or submit claims. Input is sent to OpenAI when generating; avoid sensitive guest identity information.
-
-## Verification and limits
-
-`npm run build` and strict TypeScript checking passed. Automated tests cover cookie tampering and invalid balances, calendar boundary calculations, input validation, missing credentials, model/JSON settings and AI output validation. Production dependency audit reports zero known vulnerabilities at the time checked.
-
-Browser QA could not complete: the managed preview relay timed out. OpenAI and Payhip live integration tests require your credentials. Sites deployment helpers are not installed and native Next.js server output is not a supported Sites Worker artifact, so this delivery is deployable source, not a claimed live deployment.
+Use Node 22 or newer. Run `npm ci`, `npm test`, `npm run lint`, `npm run typecheck` and `npm run build`. Run `npm run test:browser` after installing Playwright Chromium. For the database-backed suite, set `HOSTSHIELD_TEST_DB=1` and point `DATABASE_URL` at a disposable PostgreSQL database. The database test uses local PostgreSQL with mocked Whop and OpenAI responses. Browser tests exercise the public demo and anonymous gate and use a fixture for purchased-workspace UI. Live and sandbox provider checks require actual service configuration.
