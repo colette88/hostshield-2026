@@ -1,45 +1,157 @@
-'use client';
 import Link from 'next/link';
-import { useEffect,useRef,useState } from 'react';
-import { ShieldCheck,ArrowUpRight,ArrowRight,Check,Copy,FileText,LockKeyhole,Sparkles,ClipboardCheck,Scale,X,Printer,LoaderCircle,Info,Clock3,House,Plus } from 'lucide-react';
-import { LandingIntro } from '../components/landing-intro';
-import { properties,categories,deadline,type Audit,type Claim } from '../lib/domain';
-const sample='No smoking indoors. A $250 smoking fine applies. Before checkout, strip all beds, start a load of laundry, and wash and load all dishes. Sweep the floors and haul trash to the dumpster two blocks away. Upload a passport selfie to our external check-in portal before arrival. Additional quiet hours and visitor rules are provided in the welcome binder after arrival.';
-function CopyButton({text}:{text:string}){const [copied,setCopied]=useState(false);return <button className={'copy'+(copied?' copied':'')} onClick={async()=>{try{await navigator.clipboard.writeText(text);setCopied(true);setTimeout(()=>setCopied(false),1800);}catch{alert('Clipboard unavailable. Select and copy the report text.');}}}>{copied?<Check size={14}/>:<Copy size={14}/>} <span role="status" aria-live="polite">{copied?'Copied!':'Copy Text'}</span></button>;}
-function ReportCard({title,text,id}:{title:string;text:string;id?:string}){return <section id={id} tabIndex={id?-1:undefined} className="report-card"><div className="row"><h3>{title}</h3><CopyButton text={text}/></div><p className="report-text">{text}</p></section>;}
-type PlanStep = {title:string;instruction:string;target:string;button:string};
-function ActionPlan({title,steps,note}:{title:string;steps:PlanStep[];note:string}){
- return <section className="action-plan" aria-label={title}><div className="plan-heading"><ShieldCheck size={27}/><div><span className="plan-eyebrow">DO THIS NEXT</span><h3>{title}</h3></div></div><ol>{steps.map((step,index)=><li key={step.target}><span className="plan-step-number" aria-hidden="true">{index+1}</span><div><h4>Step {index+1}: {step.title}</h4><p>{step.instruction}</p><button type="button" className="plan-jump" onClick={()=>{const box=document.getElementById(step.target);box?.focus({preventScroll:true});box?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});}}>{step.button}<ArrowRight size={15}/></button></div></li>)}</ol><p className="plan-note">{note}</p></section>;
-}
-const auditSteps:PlanStep[]=[
- {title:'Update your Airbnb house rules',instruction:'Open your Airbnb Listing → Policies & Rules → House Rules. Delete the flagged phrases listed below, review Box A, and paste it into the appropriate House Rules fields.',target:'audit-box-a',button:'Jump to Box A · House Rules'},
- {title:'Replace your checkout message',instruction:'Open Airbnb Inbox → Scheduled Messages → Checkout Message. Replace your old instructions with Box B (Guest-Friendly Checkout Message).',target:'audit-box-b',button:'Jump to Box B · Checkout Message'},
- {title:'Hand off the turnover tasks',instruction:'Send Box C (Cleaner Turnover Checklist) to your housekeeper so stripping beds, dishes, and trash haul remain housekeeping tasks rather than guest requirements.',target:'audit-box-c',button:'Jump to Box C · Cleaner Checklist'}
+import { ArrowDown, ArrowRight, ArrowUpRight, Building2, Check, LockKeyhole } from 'lucide-react';
+import { moduleIcons } from '../components/module-icons';
+import { Footer, Header } from '../components/shell';
+import { modules, type Module } from '../lib/workspace';
+import { offer } from '../lib/offer';
+
+export const dynamic = 'force-dynamic';
+
+const sampleActions: { tool: Module; title: string; detail: string }[] = [
+  {
+    tool: 'readiness',
+    title: 'Assess property readiness',
+    detail: 'Review safeguards and priorities',
+  },
+  {
+    tool: 'documents',
+    title: 'Prepare a guest guide',
+    detail: 'Turn property details into a usable document',
+  },
+  {
+    tool: 'incident',
+    title: 'Document an incident',
+    detail: 'Record evidence, costs and next steps',
+  },
 ];
-const claimSteps:PlanStep[]=[
- {title:'Preserve the evidence now',instruction:'Save raw, unedited original photos within 24 hours of discovering the incident. Keep timestamps, metadata, and before-and-after originals. Do not crop, enhance, or use AI edits.',target:'claim-evidence',button:'Jump to Evidence Checklist'},
- {title:'Request reimbursement from the guest',instruction:'Review and paste Box A into Airbnb Resolution Center within 14 days of checkout. Also notify Airbnb within that window. Attach available supporting evidence.',target:'claim-box-a',button:'Jump to Box A · Guest Request'},
- {title:'Complete your AirCover submission',instruction:'Submit Box B + an itemized receipt to AirCover within 30 days of checkout. Include original evidence and any required third-party estimates; replace draft placeholders with verified facts.',target:'claim-box-b',button:'Jump to Box B · AirCover Narrative'}
-];
-export default function Home(){
- const [tab,setTab]=useState<'audit'|'claim'>('audit');const [property,setProperty]=useState<string>(properties[0]);const [rules,setRules]=useState('');const [category,setCategory]=useState<string>(categories[0]);const [checkout,setCheckout]=useState('');const [cost,setCost]=useState('');const [notes,setNotes]=useState('');const [remaining,setRemaining]=useState<number|null>(null);const [pro,setPro]=useState(false);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [audit,setAudit]=useState<Audit|null>(null);const [claim,setClaim]=useState<Claim|null>(null);const [reportDate,setReportDate]=useState('');const [upgrade,setUpgrade]=useState(false);const [key,setKey]=useState('');const [activating,setActivating]=useState(false);const [licenseError,setLicenseError]=useState('');const [today,setToday]=useState(new Date().toISOString().slice(0,10));const dialog=useRef<HTMLDialogElement>(null);const reportRef=useRef<HTMLDivElement>(null);
- useEffect(()=>{fetch('/api/usage').then(r=>r.json()).then(d=>{if(d.error)setError(d.error);else{setRemaining(d.remainingUses);setPro(d.pro);}}).catch(()=>setError('Could not load credits. Please refresh.'));const timer=setInterval(()=>setToday(new Date().toISOString().slice(0,10)),60000);return()=>clearInterval(timer);},[]);
- useEffect(()=>{if(upgrade)dialog.current?.showModal();else dialog.current?.close();},[upgrade]);
- async function submit(e:React.FormEvent){e.preventDefault();if(remaining===0){setUpgrade(true);return;}setError('');setBusy(true);try{const response=await fetch(tab==='audit'?'/api/audit-rules':'/api/build-claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(tab==='audit'?{propertyType:property,rules}:{category,checkout,cost:Number(cost),notes})});const data=await response.json();if(!response.ok){if(response.status===402)setUpgrade(true);throw Error(data.error||'Could not create your report.');}setRemaining(data.remainingUses);if(tab==='audit')setAudit(data.report);else{setClaim(data.report);setReportDate(checkout);}setTimeout(()=>reportRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),100);}catch(e){setError(e instanceof Error?e.message:'Please retry.');}finally{setBusy(false);}}
- async function activate(e:React.FormEvent){e.preventDefault();setActivating(true);setLicenseError('');try{const response=await fetch('/api/verify-license',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({licenseKey:key})});const data=await response.json();if(!response.ok)throw Error(data.error);setRemaining(data.remainingUses);setPro(true);setUpgrade(false);setKey('');}catch(e){setLicenseError(e instanceof Error?e.message:'Activation failed.');}finally{setActivating(false);}}
- function startAudit(){setTab('audit');setError('');setTimeout(()=>{const input=document.getElementById('rules');input?.focus({preventScroll:true});input?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});},0);}
- const report=tab==='audit'?audit:claim; const trackerDate=reportDate||checkout;
- return <><div className="status-bar"><span><span className="live-dot"/> November 2026 policy review workspace <span className="status-note">· Verify current Airbnb terms before use</span></span><span className="status-right">{remaining===null?'Loading credits…':`${remaining} ${pro?'Pro':'free'} credits remaining`}<button onClick={()=>setUpgrade(true)}>Pro Pass <span>$9.99</span><ArrowUpRight size={13}/></button></span></div>
- <header><Link href="/" className="brand"><span className="brand-mark"><ShieldCheck size={25}/></span>HostShield<span className="year">2026</span></Link><nav><span className="nav-active">Workspace</span><a href="#how-it-works">How it works</a><a href="https://www.airbnb.com/help/article/2869" target="_blank" rel="noopener noreferrer">Policy resources <ArrowUpRight size={13}/></a></nav><div className="header-note"><LockKeyhole size={14}/> Private by design</div></header>
- <main><LandingIntro onStartAudit={startAudit} onUpgrade={()=>setUpgrade(true)}/>
- <section className="workspace"><div className="workspace-heading"><div><span className="eyebrow small">YOUR WORKSPACE</span><h2>A clearer path to hosting with confidence.</h2></div><span className="secure-note"><LockKeyhole size={13}/> Your text is never published</span></div>
- <div className="tabs" role="tablist" aria-label="HostShield tools"><button id="audit-tab" role="tab" aria-selected={tab==='audit'} aria-controls="tool-panel" onClick={()=>{setTab('audit');setError('');}} className={tab==='audit'?'selected':''}><ClipboardCheck size={19}/><span>House Rules Auditor<small>Review rules & checkout instructions</small></span><span className="tab-number">01</span></button><button id="claim-tab" role="tab" aria-selected={tab==='claim'} aria-controls="tool-panel" onClick={()=>{setTab('claim');setError('');}} className={tab==='claim'?'selected':''}><FileText size={19}/><span>AirCover Claim Builder<small>Prepare a clear, evidence-led request</small></span><span className="tab-number">02</span></button></div>
- <div className="tool-grid" id="tool-panel" role="tabpanel" aria-labelledby={tab+'-tab'}><div className="form-card"><div className="section-title"><div className="mini-icon">{tab==='audit'?<House size={20}/>:<FileText size={20}/>}</div><div><h3>{tab==='audit'?'Give your house rules a second look.':'Build your claim on the facts.'}</h3><p>{tab==='audit'?'Spot potential issues before your next guest does.':'Turn incident details into a well-documented request.'}</p></div></div>
- <form onSubmit={submit}>{tab==='audit'?<><label htmlFor="property">Property type</label><select id="property" value={property} onChange={e=>setProperty(e.target.value)}>{properties.map(p=><option key={p}>{p}</option>)}</select><div className="label-row"><label htmlFor="rules">House rules & checkout instructions</label><button type="button" className="sample" onClick={()=>setRules(sample)}><Sparkles size={13}/> Load sample rules</button></div><textarea id="rules" minLength={30} maxLength={20000} required value={rules} onChange={e=>setRules(e.target.value)} placeholder={'Paste your current house rules, checkout instructions, or welcome message here…\n\nInclude any cleaning requests, fees, guest requirements, and rules shared after booking.'}/><div className="input-foot"><span>At least 30 characters · Include the full context</span><span>{rules.length.toLocaleString()} / 20,000</span></div></>:<><label htmlFor="category">Incident category</label><select id="category" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select><div className="split"><div><label htmlFor="checkout">Guest checkout date</label><input id="checkout" type="date" required max={today} value={checkout} onChange={e=>setCheckout(e.target.value)}/></div><div><label htmlFor="cost">Estimated actual cost (USD)</label><input id="cost" type="number" min="0.01" max="1000000" step="0.01" required placeholder="0.00" value={cost} onChange={e=>setCost(e.target.value)}/></div></div><div className="label-row"><label htmlFor="notes">Factual incident notes</label><button type="button" className="sample" onClick={()=>{setCheckout(today);setCost('285');setNotes('After checkout, the cleaner reported a strong smoke odor in the living room. No smoking was disclosed before booking. Before-stay photos and checkout photos are available as original camera files. A cleaning company estimated $285 for odor remediation; no work has been invoiced yet.');}}><Sparkles size={13}/> Load sample incident</button></div><textarea id="notes" required minLength={30} maxLength={15000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Describe what you observed, when you discovered it, and the evidence and estimates you have. Avoid assumptions about the guest’s intent."/></>}
- {error&&<div className="error" role="alert"><Info size={17}/>{error}</div>}<button className="primary" type="submit" disabled={busy||remaining===null}>{busy?<LoaderCircle className="spin" size={18}/>:<ShieldCheck size={18}/>} {busy?'Preparing your report…':remaining===0?'Unlock Pro Pass':tab==='audit'?'Audit my house rules':'Build my claim draft'}<ArrowRight size={17}/></button><p className="button-note"><LockKeyhole size={11}/> Uses 1 credit · Your draft is yours to review and keep</p></form></div>
- <aside><div className="included"><span className="eyebrow small">A LITTLE CLARITY GOES A LONG WAY</span><h3>{tab==='audit'?'Better rules. Better stays.':'Facts first. Confidence follows.'}</h3><p>{tab==='audit'?'Get a practical review you can act on, without starting from a blank page.':'Organize the details that help a reviewer understand your request.'}</p>{(tab==='audit'?[['A clear risk overview','Understand where your rules may need attention.'],['Line-by-line guidance','See the wording, the concern, and a suggested fix.'],['Guest-friendly rewrites','Thoughtful house rules and checkout messages.'],['A cleaner turnover checklist','Keep the heavy lifting with your housekeeping team.']]:[['Filing date reminders','See the 14-day and 30-day planning milestones.'],['Evidence that tells the story','Original photos, timestamps, receipts, and estimates.'],['A neutral guest message','Keep reimbursement conversations factual.'],['An organized claim narrative','A structured draft for your review.']]).map(([title,desc])=><div className="included-item" key={title}><span><Check size={13}/></span><div><strong>{title}</strong><p>{desc}</p></div></div>)}</div><div className="policy-note"><Info size={18}/><div><strong>Guidance, with perspective.</strong><p>This tool uses the supplied Nov 20 policy framework, which has not been independently verified. Review current Airbnb terms. Drafts do not guarantee compliance or reimbursement.</p><a href="https://www.airbnb.com/help/article/2869" target="_blank" rel="noopener noreferrer">Read Airbnb’s terms <ArrowUpRight size={12}/></a></div></div></aside></div></section>
- {report&&<div className="results" ref={reportRef}><div className="row"><div><span className="eyebrow small">YOUR REPORT</span><h2>{tab==='audit'?'Your house rules, reviewed.':'Your claim preparation draft.'}</h2></div><button className="outline" onClick={()=>window.print()}><Printer size={15}/> Print / Save PDF Report</button></div><p className="report-disclaimer">Draft based on your input and the supplied policy framework. Confirm current terms, facts, and eligibility before use.</p>{tab==='audit'&&audit?<><div className="score-card"><div className="score" style={{'--score':audit.score+'%'} as React.CSSProperties}><strong>{audit.score}</strong><small>/ 100</small></div><div><span className={'risk '+(audit.risk==='Compliant'?'good':'warning')}>{audit.risk==='Compliant'?'Framework assessment': 'Potential search-demotion risk'} · {audit.risk}</span><h3>Compliance framework score</h3><p>{audit.summary}</p></div></div><ActionPlan title="Your Exact 3-Step Fix Plan (Done in 2 Minutes)" steps={auditSteps} note="Review each draft before pasting. Dashboard labels may vary; this quick workflow does not guarantee policy compliance."/><h3 className="result-title">Line-by-line findings <span>{audit.violations.length}</span></h3>{audit.violations.length===0&&<ReportCard title="No flagged phrases" text="No violations were identified against the supplied framework. Review all rules against current Airbnb terms before publishing."/>}{audit.violations.map((v,i)=><section className="violation" key={i}><span className="violation-number">{String(i+1).padStart(2,'0')}</span><div><blockquote>“{v.quote}”</blockquote><strong>{v.rule}</strong><p>{v.consequence}</p><div className="fix"><Check size={15}/><p>{v.fix}</p></div></div></section>)}<ReportCard id="audit-box-a" title="Box A: Paste Into Airbnb House Rules" text={audit.rewrittenRules}/><ReportCard id="audit-box-b" title="Box B: Paste Into Airbnb Checkout Message" text={audit.checkoutMessage}/><ReportCard id="audit-box-c" title="Box C: Send to Your Cleaner / Housekeeper" text={audit.cleanerChecklist.map(x=>'☐ '+x).join('\n')}/></>:claim?<><ActionPlan title="Your Exact 3-Step AirCover Filing Plan" steps={claimSteps} note="The 24-hour evidence step is a best-practice recommendation, not a verified Airbnb filing deadline. Confirm current terms and filing timezone; if a milestone has passed, contact Airbnb promptly. Reimbursement is not guaranteed."/><div className="deadline-grid">{[14,30].map(days=>{const d=deadline(trackerDate,days,today);return <div className={'deadline '+(d.remaining<=3?'urgent':'')} key={days}><span><Clock3 size={16}/>{days===14?'Guest request & Airbnb notice':'Completed claim & evidence'}</span><h3>{new Date(d.date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}</h3><strong>{d.remaining<0?`${Math.abs(d.remaining)} days overdue`:d.remaining===0?'Due today':`${d.remaining} days remaining`}</strong></div>;})}</div><p className="report-disclaimer">Calendar-day planning dates based on checkout {trackerDate}, calculated in UTC. Confirm applicable terms and filing timezone; file early.</p><ReportCard title="Incident overview" text={claim.summary}/><ReportCard id="claim-evidence" title="Evidence Checklist: Save Your Originals" text={claim.evidenceChecklist.map(x=>'☐ '+x).join('\n')}/><ReportCard id="claim-box-a" title="Box A: Paste Into Airbnb Resolution Center" text={claim.guestMessage}/><ReportCard id="claim-box-b" title="Box B: Submit to AirCover With Itemized Receipt" text={claim.claimNarrative}/></>:null}</div>}
- <section className="how" id="how-it-works"><div><span className="eyebrow small">LESS SECOND-GUESSING. MORE HOSTING.</span><h2>From details to direction in three steps.</h2></div><div className="steps">{[['01','Share the details','Paste your rules or describe what happened.'],['02','Get a thoughtful review','Identify concerns and organize your next steps.'],['03','Make it your own','Review, copy, and put your draft to work.']].map(([n,t,d])=><div key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></div>)}</div></section><div className="upgrade-strip"><div className="mini-icon"><Scale size={23}/></div><div><h3>For the host who likes to be prepared.</h3><p>100 audits & claim drafts. One $9.99 payment. No subscription.</p></div><button onClick={()=>setUpgrade(true)}>Explore Pro Pass <ArrowUpRight size={15}/></button></div></main>
- <footer><Link href="/" className="brand"><ShieldCheck size={20}/>HostShield<span className="year">2026</span></Link><span>Independent hosting tool. Not affiliated with or endorsed by Airbnb.</span><span>Thoughtful hosting starts here.</span></footer>
- <dialog ref={dialog} onCancel={()=>setUpgrade(false)} onClose={()=>setUpgrade(false)} aria-labelledby="upgrade-title"><button className="close" onClick={()=>setUpgrade(false)} aria-label="Close upgrade"><X size={20}/></button><span className="modal-icon"><ShieldCheck size={30}/></span><span className="eyebrow small">YOUR NEXT CHAPTER IN CONFIDENT HOSTING</span><h2 id="upgrade-title">Unlock HostShield 2026 Pro Pass - 100 Audits & AirCover Claims</h2><p>$9.99 One-Time · Instant License Key · Credits Never Expire</p><ul><li><Check size={16}/> All reports and ready-to-copy drafts</li><li><Check size={16}/> 100 combined audits & claim generations</li><li><Check size={16}/> No recurring subscription</li></ul><a className="primary" href={process.env.NEXT_PUBLIC_CHECKOUT_URL||'https://payhip.com'} target="_blank" rel="noopener noreferrer">Get Pro Pass ($9.99)<ArrowUpRight size={17}/></a><div className="divider">Already have a license?</div><form onSubmit={activate}><label htmlFor="license">License key</label><div className="license-row"><input id="license" autoComplete="off" required minLength={5} maxLength={200} value={key} onChange={e=>setKey(e.target.value)} placeholder="Enter your Payhip license key"/><button disabled={activating} className="outline">{activating?'Verifying…':'Activate Key'}<Plus size={14}/></button></div>{licenseError&&<p className="error" role="alert">{licenseError}</p>}</form><p className="modal-foot">Credits are stored in this browser. Clearing cookies can lose your balance; cross-device sync is not available.</p></dialog></>;
+
+export default function Home() {
+  const pricing = offer();
+  return (
+    <>
+      <Header />
+      <main id="main-content" className="hs-main hs-landing">
+        <section className="hs-hero" aria-labelledby="product-title">
+          <div>
+            <p className="hs-kicker">Hospitality operations</p>
+            <h1 id="product-title">
+              Protect your property. <span>Run better stays.</span>
+            </h1>
+            <p className="hs-lede">
+              Find operational gaps, standardise guest and staff procedures, and document
+              incidents with practical next steps.
+            </p>
+            <div className="hs-actions">
+              <Link className="hs-button solid" href="/demo">
+                Explore the free demo <ArrowRight size={17} />
+              </Link>
+              <a className="hs-button" href="#pricing">
+                See pricing <ArrowDown size={15} />
+              </a>
+            </div>
+            <p className="hs-audience">
+              For property owners, private rentals, independent hosts and professional property
+              managers, including direct bookings and any booking platform.
+            </p>
+          </div>
+          <aside className="hs-hero-card" aria-label="Sample workspace">
+            <div className="hs-preview-head">
+              <span className="hs-icon-tile">
+                <Building2 size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <h2>Juniper House</h2>
+                <p>Boutique guesthouse</p>
+              </div>
+              <span className="hs-pill demo">Sample property</span>
+            </div>
+            <ul className="hs-preview-list">
+              {sampleActions.map(({ tool, title, detail }) => {
+                const Icon = moduleIcons[tool];
+                return (
+                  <li key={tool}>
+                    <Link href={'/demo?tool=' + tool}>
+                      <Icon size={18} aria-hidden="true" />
+                      <span>
+                        <strong>{title}</strong>
+                        <small>{detail}</small>
+                      </span>
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="hs-preview-foot">
+              <LockKeyhole size={14} aria-hidden="true" /> Try with fictional data. No sign-in
+              required.
+            </p>
+          </aside>
+        </section>
+        <section className="hs-section hs-tools" aria-labelledby="tools">
+          <h2 id="tools">Seven tools. One property workspace.</h2>
+          <p>Reuse property details across assessments, documents, messages and reports.</p>
+          <div className="hs-module-grid">
+            {modules.map(([id, title, description]) => {
+              const Icon = moduleIcons[id];
+              return (
+                <Link href={'/demo?tool=' + id} key={id} className="hs-card">
+                  <span className="hs-icon-tile">
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                  </div>
+                  <ArrowUpRight className="hs-card-arrow" size={15} aria-hidden="true" />
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+        <section id="pricing" className="hs-pricing" aria-labelledby="offer-title">
+          <div>
+            <p className="hs-kicker">Pro access</p>
+            <h2 id="offer-title">HostShield Pro</h2>
+            <p>
+              Manage multiple properties, save reusable work, and print or export reports. Your
+              workspace is stored in this browser.
+            </p>
+            <ul className="hs-offer-list">
+              <li>
+                <Check size={16} aria-hidden="true" /> Unlimited standard tools during your pass
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" /> {pricing.credits} successful AI drafts per
+                pass when AI is enabled
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" /> No automatic renewal. Buy again after your
+                pass ends.
+              </li>
+            </ul>
+          </div>
+          <div className="hs-offer">
+            <p className="hs-price">
+              <strong>{pricing.display}</strong> <span>USD one-time</span>
+            </p>
+            <p>12 months of access · Checkout through Whop</p>
+            <div className="hs-actions">
+              {pricing.checkout ? (
+                <a href={pricing.checkout} className="hs-button solid">
+                  Buy through Whop <ArrowUpRight size={16} />
+                </a>
+              ) : (
+                <span className="hs-muted">Purchase is currently unavailable.</span>
+              )}
+              <Link href="/workspace" className="hs-button">
+                Restore access
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
 }
