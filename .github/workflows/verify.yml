@@ -36,4 +36,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Upload desktop and mobile review screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: hostshield-visual-review
+          path: test-results/**/hostshield-*.png
+          if-no-files-found: error
       - run: npm audit --audit-level=high

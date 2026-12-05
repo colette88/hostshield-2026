@@ -47,7 +47,7 @@ test('all seven demo tools connect on mobile and print without chrome', async ({
 });
 test('paid workspace UI creates, exports, deletes and restores a local property', async ({
   page,
-}) => {
+}, info) => {
   await page.route('**/api/access', (route) =>
     route.fulfill({
       json: {
@@ -68,7 +68,29 @@ test('paid workspace UI creates, exports, deletes and restores a local property'
   await expect(page.getByRole('heading', { name: 'Harbour Lodge' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Harbour Lodge' })).toBeVisible();
-  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Workspace tools' });
+  await nav.getByRole('button', { name: 'Document studio', exact: true }).click();
+  await page.getByRole('button', { name: 'Review document' }).click();
+  await page.getByLabel('Report content').fill('Welcome to Harbour Lodge. Check-in begins at 3 pm.');
+  await page.getByRole('button', { name: 'Save report' }).click();
+  await expect(page.getByRole('status')).toContainText('Report saved.');
+  const [report] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download text' }).click(),
+  ]);
+  expect(report.suggestedFilename()).toBe('hostshield-report.txt');
+  await nav.getByRole('button', { name: 'Saved work', exact: true }).click();
+  await expect(page.getByText('Welcome guide', { exact: true })).toBeVisible();
+  await nav.getByRole('button', { name: 'Properties', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit property', exact: true }).click();
+  await page.mouse.move(0, 0);
+  await page.screenshot({
+    path: info.outputPath('hostshield-desktop-paid-properties.png'),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(page.getByRole('group', { name: 'Operations and procedures' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export workspace' }).click(),

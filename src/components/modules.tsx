@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type ReactNode } from 'react';
+import { moduleIcons } from './module-icons';
 import { airbnbReferences } from '../lib/references';
 import { deadline } from '../lib/domain';
 import {
@@ -1093,6 +1094,7 @@ function IncidentPanel(props: Props) {
 }
 export function ModulePanel(props: Props) {
   const details = modules.find(([id]) => id === props.section)!;
+  const Icon = moduleIcons[props.section];
   const Component = {
     readiness: Readiness,
     audit: Audit,
@@ -1104,8 +1106,13 @@ export function ModulePanel(props: Props) {
   }[props.section];
   return (
     <section className="hs-panel hs-module">
-      <h2>{details[1]}</h2>
-      <p>{details[2]}</p>
+      <div className="hs-module-heading">
+        <span className="hs-icon-tile"><Icon size={20} aria-hidden="true" /></span>
+        <div>
+          <h2>{details[1]}</h2>
+          <p>{details[2]}</p>
+        </div>
+      </div>
       <Component {...props} />
     </section>
   );

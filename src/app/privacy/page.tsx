@@ -5,7 +5,7 @@ export default function Privacy() {
   return (
     <>
       <Header />
-      <main className="hs-main hs-section hs-prose">
+      <main id="main-content" className="hs-main hs-section hs-prose">
         <h1>Privacy and product terms</h1>
         <h2>Property workspace</h2>
         <p>

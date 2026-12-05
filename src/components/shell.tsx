@@ -4,17 +4,22 @@ export const support = 'hello.provisionstudio@gmail.com';
 export function Header() {
   return (
     <header className="hs-header">
-      <Link href="/" className="brand">
-        <span className="brand-mark">
-          <ShieldCheck size={23} />
-        </span>
-        HostShield <span>Pro</span>
-      </Link>
-      <nav aria-label="Main navigation">
-        <Link href="/demo">Demo</Link>
-        <Link href="/workspace">Workspace</Link>
-        <Link href="/privacy">Privacy</Link>
-      </nav>
+      <a className="hs-skip" href="#main-content">
+        Skip to content
+      </a>
+      <div className="hs-header-inner">
+        <Link href="/" className="brand">
+          <span className="brand-mark">
+            <ShieldCheck size={19} aria-hidden="true" />
+          </span>
+          HostShield <span>Pro</span>
+        </Link>
+        <nav aria-label="Main navigation">
+          <Link href="/demo">Demo</Link>
+          <Link href="/workspace">Workspace</Link>
+          <Link href="/privacy">Privacy</Link>
+        </nav>
+      </div>
     </header>
   );
 }

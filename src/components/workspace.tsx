@@ -2,7 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, Download, Printer, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Download,
+  FileText,
+  LayoutDashboard,
+  Library,
+  Printer,
+  ShieldCheck,
+} from 'lucide-react';
+import { moduleIcons } from './module-icons';
 import {
   emptyWorkspace,
   modules,
@@ -53,6 +63,31 @@ const sections = [
   ['saved', 'Saved work'],
 ] as const;
 type Section = 'dashboard' | 'profiles' | 'saved' | Module;
+const longPropertyFields = [
+  'amenities',
+  'arrival',
+  'staffing',
+  'policies',
+  'requirements',
+  'emergency',
+];
+const propertyFieldGroups = [
+  {
+    title: 'Property and booking details',
+    fields: Object.entries(profileFields).filter(([key]) => !longPropertyFields.includes(key)),
+  },
+  {
+    title: 'Operations and procedures',
+    fields: Object.entries(profileFields).filter(([key]) => longPropertyFields.includes(key)),
+  },
+];
+
+const sectionIcons = {
+  dashboard: LayoutDashboard,
+  profiles: Building2,
+  saved: Library,
+  ...moduleIcons,
+};
 const startDemo: Workspace = { ...emptyWorkspace, profiles: [sample] };
 const defaultDraft = { title: '', text: '', module: 'documents' as const };
 
@@ -81,7 +116,7 @@ export function WorkspaceApp({
   const [section, setSection] = useState<Section>(initial ?? 'dashboard');
   const [draft, setDraft] = useState<Draft>(defaultDraft);
   const [handoff, setHandoff] = useState<Handoff>();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [profileForm, setProfileForm] = useState<Profile | null>(null);
   const [opened, setOpened] = useState<Report>();
   const [checklist, setChecklist] = useState<Checklist | null>(null);
@@ -90,6 +125,7 @@ export function WorkspaceApp({
   const storedValue = useRef<string | null>(null);
   const storageBlocked = useRef(false);
   const importInput = useRef<HTMLInputElement>(null);
+  const workarea = useRef<HTMLDivElement>(null);
   const profile = data.profiles.find((item) => item.id === selected) ?? data.profiles[0];
 
   const go = useCallback((next: Section, transfer?: Handoff) => {
@@ -98,8 +134,17 @@ export function WorkspaceApp({
     setHandoff(transfer);
     setDraft(defaultDraft);
     setChecklist(null);
-    setNotice('');
+    setNotice(undefined);
   }, []);
+
+  const showError = useCallback((text: string) => setNotice({ text, error: true }), []);
+  const showSuccess = (text: string) => setNotice({ text });
+
+  function openSection(next: Section) {
+    go(next);
+    if (next === 'profiles') setProfileForm(null);
+    window.requestAnimationFrame(() => workarea.current?.focus());
+  }
 
   const refresh = useCallback(async () => {
     const check = ++verification.current;
@@ -129,7 +174,7 @@ export function WorkspaceApp({
             try {
               setData(workspaceSchema.parse(JSON.parse(raw)));
             } catch {
-              setNotice(
+              showError(
                 'Saved data could not be read. Export the original data or import a valid backup from Properties.',
               );
               return;
@@ -145,7 +190,7 @@ export function WorkspaceApp({
     } finally {
       if (check === verification.current) setLoading(false);
     }
-  }, [go]);
+  }, [go, showError]);
   useEffect(() => {
     if (demo) return;
     const timer = window.setTimeout(() => void refresh(), 0);
@@ -172,7 +217,7 @@ export function WorkspaceApp({
 
   function save(next: Workspace, replace = false) {
     if (!workspaceSchema.safeParse(next).success) {
-      setNotice(
+      showError(
         'The workspace limit or a field limit was reached. Export a backup and remove unused entries.',
       );
       return false;
@@ -184,7 +229,7 @@ export function WorkspaceApp({
           (storageBlocked.current ||
             window.localStorage.getItem(storage.current) !== storedValue.current)
         ) {
-          setNotice(
+          showError(
             'Saved data changed in another tab or could not be read. Reload before saving, or import a backup from Properties.',
           );
           return false;
@@ -194,7 +239,7 @@ export function WorkspaceApp({
         storedValue.current = serialized;
         storageBlocked.current = false;
       } catch {
-        setNotice(
+        showError(
           'Browser storage is unavailable or full. Export a backup and free some space before retrying.',
         );
         return false;
@@ -207,7 +252,7 @@ export function WorkspaceApp({
     event.preventDefault();
     const checked = profileSchema.safeParse(profileForm);
     if (!checked.success) {
-      setNotice(
+      showError(
         'Check property name, ISO currency code, unit count, capacity and field lengths.',
       );
       return;
@@ -221,7 +266,7 @@ export function WorkspaceApp({
     ) {
       setSelected(item.id);
       setProfileForm(null);
-      setNotice('Property saved in this browser.');
+      showSuccess('Property saved in this browser.');
     }
   }
   function download(name: string, content: string, type: string) {
@@ -243,10 +288,10 @@ export function WorkspaceApp({
         setSelected(imported.profiles[0]?.id ?? '');
         setProfileForm(null);
         go('dashboard');
-        setNotice('Workspace imported.');
+        showSuccess('Workspace imported.');
       }
     } catch {
-      setNotice('Choose a valid HostShield JSON backup under 5 MB.');
+      showError('Choose a valid HostShield JSON backup under 5 MB.');
     } finally {
       if (importInput.current) importInput.current.value = '';
     }
@@ -264,12 +309,12 @@ export function WorkspaceApp({
     ) {
       setSelected('');
       setProfileForm(null);
-      setNotice('Property deleted.');
+      showSuccess('Property deleted.');
     }
   }
   function saveReport() {
     if (!profile || !draft.text.trim() || !draft.title.trim()) {
-      setNotice('Enter a title and report content before saving.');
+      showError('Enter a title and report content before saving.');
       return;
     }
     if (
@@ -290,7 +335,7 @@ export function WorkspaceApp({
       })
     ) {
       setDraft(item);
-      setNotice(demo ? 'Sample saved for this demo visit.' : 'Report saved.');
+      showSuccess(demo ? 'Sample saved for this demo visit.' : 'Report saved.');
     }
   }
   function saveChecklist(item: Checklist) {
@@ -299,7 +344,7 @@ export function WorkspaceApp({
       !item.tasks.length ||
       item.tasks.some((task) => !task.text.trim())
     ) {
-      setNotice('Enter a title and text for every checklist task.');
+      showError('Enter a title and text for every checklist task.');
       return;
     }
     if (
@@ -309,7 +354,7 @@ export function WorkspaceApp({
       })
     ) {
       setChecklist(item);
-      setNotice(demo ? 'Sample saved for this demo visit.' : 'Checklist saved.');
+      showSuccess(demo ? 'Sample saved for this demo visit.' : 'Checklist saved.');
     }
   }
   const reports = data.reports.filter((item) => item.propertyId === profile?.id);
@@ -332,18 +377,24 @@ export function WorkspaceApp({
 
   if (!demo && (loading || !access?.active))
     return (
-      <main className="hs-main hs-section">
+      <main id="main-content" className="hs-main hs-section hs-gate-page">
         <div className="hs-panel hs-gate">
-          <ShieldCheck size={30} />
+          <span className="hs-icon-tile">
+            <ShieldCheck size={22} aria-hidden="true" />
+          </span>
           <h1>Your property workspace</h1>
-          <p>
+          <p aria-live="polite">
             {loading
               ? 'Checking your Whop access…'
               : access?.signedIn
                 ? 'A valid 12-month HostShield Pro pass is required. Recheck using your purchasing account or buy a new pass.'
                 : 'Sign in through Whop using the account you used to purchase HostShield Pro.'}
           </p>
-          {accessMessage && <p role="status">{accessMessage}</p>}
+          {accessMessage && (
+            <p className="hs-alert" role="status">
+              {accessMessage}
+            </p>
+          )}
           {!loading && (
             <div className="hs-actions">
               <a className="hs-button solid" href="/api/access/start">
@@ -372,11 +423,17 @@ export function WorkspaceApp({
     );
 
   return (
-    <main className="hs-main hs-workspace">
+    <main id="main-content" className="hs-main hs-workspace">
       <div className="hs-screen">
         <div className="hs-workspace-head">
           <div>
-            <p className="hs-kicker">{demo ? 'Interactive example' : 'Property workspace'}</p>
+            <div className="hs-workspace-label">
+              {demo ? (
+                <span className="hs-pill demo">Interactive demo</span>
+              ) : (
+                <p className="hs-kicker">Property workspace</p>
+              )}
+            </div>
             <h1>{profile?.name || 'HostShield Pro'}</h1>
             <p>
               {demo
@@ -414,21 +471,28 @@ export function WorkspaceApp({
           <nav className="hs-sidebar" aria-label="Workspace tools">
             {sections
               .filter(([id]) => !demo || id !== 'profiles')
-              .map(([id, title]) => (
-                <button
-                  key={id}
-                  className={section === id ? 'active' : ''}
-                  aria-current={section === id ? 'page' : undefined}
-                  onClick={() => {
-                    go(id);
-                    if (id === 'profiles') setProfileForm(null);
-                  }}
-                >
-                  {title}
-                </button>
-              ))}
+              .map(([id, title]) => {
+                const Icon = sectionIcons[id];
+                return (
+                  <button
+                    key={id}
+                    className={section === id ? 'active' : ''}
+                    aria-current={section === id ? 'page' : undefined}
+                    onClick={() => openSection(id)}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                    <span>{title}</span>
+                  </button>
+                );
+              })}
           </nav>
-          <div className="hs-workarea">
+          <div
+            className="hs-workarea"
+            ref={workarea}
+            tabIndex={-1}
+            role="region"
+            aria-label="Current tool"
+          >
             {!demo && data.profiles.length > 0 && (
               <label className="hs-property-select">
                 Current property
@@ -449,18 +513,36 @@ export function WorkspaceApp({
               </label>
             )}
             {notice && (
-              <p className="hs-notice" role="status">
-                {notice}
+              <p
+                className={notice.error ? 'hs-alert' : 'hs-notice'}
+                role={notice.error ? 'alert' : 'status'}
+              >
+                {notice.text}
               </p>
             )}
             {section === 'dashboard' && (
               <section className="hs-panel">
                 <h2>Overview</h2>
-                <p>
-                  {profile
-                    ? `${reports.length} saved reports · ${lists.length} saved checklists · ${lists.flatMap((list) => list.tasks).filter((task) => !task.done).length} open checklist tasks`
-                    : 'Add a property profile to personalise your reports and procedures.'}
-                </p>
+                {profile ? (
+                  <dl className="hs-overview-stats">
+                    <div>
+                      <dt>Saved reports</dt>
+                      <dd>{reports.length}</dd>
+                    </div>
+                    <div>
+                      <dt>Saved checklists</dt>
+                      <dd>{lists.length}</dd>
+                    </div>
+                    <div>
+                      <dt>Open checklist tasks</dt>
+                      <dd>
+                        {lists.flatMap((list) => list.tasks).filter((task) => !task.done).length}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p>Add a property profile to personalise your reports and procedures.</p>
+                )}
                 {reports.length > 0 && (
                   <div className="hs-row">
                     <strong>Recent assessment and reports</strong>
@@ -491,12 +573,21 @@ export function WorkspaceApp({
                   </button>
                 )}
                 <div className="hs-module-grid">
-                  {modules.map(([id, title, description]) => (
-                    <button key={id} className="hs-card" onClick={() => go(id)}>
-                      <strong>{title}</strong>
-                      <span>{description}</span>
-                    </button>
-                  ))}
+                  {modules.map(([id, title, description]) => {
+                    const Icon = moduleIcons[id];
+                    return (
+                      <button key={id} className="hs-card" onClick={() => openSection(id)}>
+                        <span className="hs-icon-tile">
+                          <Icon size={18} aria-hidden="true" />
+                        </span>
+                        <span className="hs-card-content">
+                          <strong>{title}</strong>
+                          <span>{description}</span>
+                        </span>
+                        <ArrowRight className="hs-card-arrow" size={15} aria-hidden="true" />
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -539,60 +630,65 @@ export function WorkspaceApp({
                 </div>
                 {profileForm && (
                   <form className="hs-form" onSubmit={saveProfile}>
-                    <div className="hs-fields">
-                      {Object.entries(profileFields).map(([key, label]) => {
-                        const field = key as keyof typeof profileFields;
-                        const update = (value: string | number) =>
-                          setProfileForm({ ...profileForm, [field]: value });
-                        return (
-                          <label key={field}>
-                            {label}
-                            {[
-                              'amenities',
-                              'arrival',
-                              'staffing',
-                              'policies',
-                              'requirements',
-                              'emergency',
-                            ].includes(field) ? (
-                              <textarea
-                                rows={3}
-                                maxLength={field === 'policies' ? 10000 : 3000}
-                                value={profileForm[field]}
-                                onChange={(e) => update(e.target.value)}
-                              />
-                            ) : (
-                              <input
-                                required={['name', 'currency', 'units', 'capacity'].includes(
-                                  field,
+                    <h3>
+                      {data.profiles.some((item) => item.id === profileForm.id)
+                        ? 'Edit property details'
+                        : 'New property details'}
+                    </h3>
+                    {propertyFieldGroups.map(({ title, fields }) => (
+                      <fieldset key={title}>
+                        <legend>{title}</legend>
+                        <div className="hs-fields">
+                          {fields.map(([key, label]) => {
+                            const field = key as keyof typeof profileFields;
+                            const update = (value: string | number) =>
+                              setProfileForm({ ...profileForm, [field]: value });
+                            return (
+                              <label key={field}>
+                                {label}
+                                {longPropertyFields.includes(field) ? (
+                                  <textarea
+                                    rows={3}
+                                    maxLength={field === 'policies' ? 10000 : 3000}
+                                    value={profileForm[field]}
+                                    onChange={(e) => update(e.target.value)}
+                                  />
+                                ) : (
+                                  <input
+                                    required={['name', 'currency', 'units', 'capacity'].includes(
+                                      field,
+                                    )}
+                                    type={
+                                      ['units', 'capacity'].includes(field) ? 'number' : 'text'
+                                    }
+                                    min={typeof profileForm[field] === 'number' ? 1 : undefined}
+                                    maxLength={
+                                      field === 'currency'
+                                        ? 3
+                                        : field === 'channels'
+                                          ? 500
+                                          : field === 'language'
+                                            ? 50
+                                            : 120
+                                    }
+                                    value={profileForm[field]}
+                                    onChange={(e) =>
+                                      update(
+                                        typeof profileForm[field] === 'number'
+                                          ? Number(e.target.value)
+                                          : field === 'currency'
+                                            ? e.target.value.toUpperCase()
+                                            : e.target.value,
+                                      )
+                                    }
+                                  />
                                 )}
-                                type={['units', 'capacity'].includes(field) ? 'number' : 'text'}
-                                min={typeof profileForm[field] === 'number' ? 1 : undefined}
-                                maxLength={
-                                  field === 'currency'
-                                    ? 3
-                                    : field === 'channels'
-                                      ? 500
-                                      : field === 'language'
-                                        ? 50
-                                        : 120
-                                }
-                                value={profileForm[field]}
-                                onChange={(e) =>
-                                  update(
-                                    typeof profileForm[field] === 'number'
-                                      ? Number(e.target.value)
-                                      : field === 'currency'
-                                        ? e.target.value.toUpperCase()
-                                        : e.target.value,
-                                  )
-                                }
-                              />
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    ))}
                     <div className="hs-actions">
                       <button className="hs-button solid">Save property</button>
                       <button
@@ -605,56 +701,59 @@ export function WorkspaceApp({
                     </div>
                   </form>
                 )}
-                <div className="hs-actions">
-                  <button
-                    className="hs-button"
-                    onClick={() =>
-                      download(
-                        'hostshield-workspace.json',
-                        window.localStorage.getItem(storage.current) ??
-                          JSON.stringify(data, null, 2),
-                        'application/json',
-                      )
-                    }
-                  >
-                    Export workspace
-                  </button>
-                  <button className="hs-button" onClick={() => importInput.current?.click()}>
-                    Import workspace
-                  </button>
-                  <input
-                    ref={importInput}
-                    hidden
-                    type="file"
-                    accept=".json,application/json"
-                    onChange={(e) => void importWorkspace(e.target.files?.[0])}
-                  />
-                  <button
-                    className="hs-button danger"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Delete all local properties and saved work in this browser?',
+                <div className="hs-storage-actions">
+                  <h3>Workspace backup</h3>
+                  <div className="hs-actions">
+                    <button
+                      className="hs-button"
+                      onClick={() =>
+                        download(
+                          'hostshield-workspace.json',
+                          window.localStorage.getItem(storage.current) ??
+                            JSON.stringify(data, null, 2),
+                          'application/json',
                         )
-                      ) {
-                        try {
-                          window.localStorage.removeItem(storage.current);
-                          storedValue.current = null;
-                          storageBlocked.current = false;
-                          setData(emptyWorkspace);
-                          setSelected('');
-                          setProfileForm(null);
-                          setNotice('Local workspace deleted.');
-                        } catch {
-                          setNotice(
-                            'Browser storage could not be deleted. Check browser site settings.',
-                          );
-                        }
                       }
-                    }}
-                  >
-                    Delete local workspace
-                  </button>
+                    >
+                      Export workspace
+                    </button>
+                    <button className="hs-button" onClick={() => importInput.current?.click()}>
+                      Import workspace
+                    </button>
+                    <input
+                      ref={importInput}
+                      hidden
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(e) => void importWorkspace(e.target.files?.[0])}
+                    />
+                    <button
+                      className="hs-button danger"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Delete all local properties and saved work in this browser?',
+                          )
+                        ) {
+                          try {
+                            window.localStorage.removeItem(storage.current);
+                            storedValue.current = null;
+                            storageBlocked.current = false;
+                            setData(emptyWorkspace);
+                            setSelected('');
+                            setProfileForm(null);
+                            showSuccess('Local workspace deleted.');
+                          } catch {
+                            showError(
+                              'Browser storage could not be deleted. Check browser site settings.',
+                            );
+                          }
+                        }
+                      }}
+                    >
+                      Delete local workspace
+                    </button>
+                  </div>
                 </div>
               </section>
             )}
@@ -662,7 +761,10 @@ export function WorkspaceApp({
               <section className="hs-panel">
                 <h2>Saved work</h2>
                 {!reports.length && !lists.length && (
-                  <p>Save a report or checklist to keep it here for this property.</p>
+                  <div className="hs-empty">
+                    <Library size={21} aria-hidden="true" />
+                    <p>Save a report or checklist to keep it here for this property.</p>
+                  </div>
                 )}
                 {reports.map((item) => (
                   <div className="hs-list-row" key={item.id}>
@@ -754,7 +856,7 @@ export function WorkspaceApp({
                   }
                   onGo={go}
                   onChecklist={setChecklist}
-                  notify={setNotice}
+                  notify={showError}
                 />
               ) : (
                 <section className="hs-panel">
@@ -773,7 +875,12 @@ export function WorkspaceApp({
               ))}
             {printable && (
               <section className="hs-panel hs-report-editor">
-                <h2>Review and export</h2>
+                <div className="hs-module-heading">
+                  <span className="hs-icon-tile">
+                    <FileText size={19} aria-hidden="true" />
+                  </span>
+                  <h2>Review and export</h2>
+                </div>
                 <p>Verify these details before sharing. Printed output uses the latest edits.</p>
                 <label>
                   Report title
@@ -801,9 +908,9 @@ export function WorkspaceApp({
                     onClick={() => {
                       void navigator.clipboard
                         .writeText(reportContent)
-                        .then(() => setNotice('Report copied.'))
+                        .then(() => showSuccess('Report copied.'))
                         .catch(() =>
-                          setNotice('Clipboard unavailable. Select and copy the report text.'),
+                          showError('Clipboard unavailable. Select and copy the report text.'),
                         );
                     }}
                   >
