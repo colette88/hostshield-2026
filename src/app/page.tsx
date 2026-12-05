@@ -17,7 +17,15 @@ export const dynamic = 'force-dynamic';
 
 export default function Home() {
   const pricing = offer();
-  const icons = [ShieldCheck, ScanText, MessagesSquare, ClipboardCheck, FileText, ListChecks, Wallet];
+  const icons = [
+    ShieldCheck,
+    ScanText,
+    MessagesSquare,
+    ClipboardCheck,
+    FileText,
+    ListChecks,
+    Wallet,
+  ];
   return (
     <>
       <Header />
@@ -31,8 +39,8 @@ export default function Home() {
               <em>Strengthen your operations.</em>
             </h1>
             <p className="hs-lede">
-              Prevent avoidable disputes, strengthen day-to-day procedures, and respond to incidents with
-              clear records and practical next steps.
+              Prevent avoidable disputes, strengthen day-to-day procedures, and respond to
+              incidents with clear records and practical next steps.
             </p>
             <div className="hs-actions">
               <Link className="hs-button solid" href="/demo">
@@ -43,7 +51,8 @@ export default function Home() {
               </a>
             </div>
             <p className="hs-muted">
-              For independent hosts, accommodation teams and property managers across booking channels.
+              For independent hosts, accommodation teams and property managers across booking
+              channels.
             </p>
           </div>
           <div className="hs-hero-card">
@@ -80,16 +89,17 @@ export default function Home() {
           <div>
             <h2>HostShield Pro</h2>
             <p>
-              Manage multiple properties, save reusable documents and checklists, and print or export
-              reports. Your workspace is stored in this browser.
+              Manage multiple properties, save reusable documents and checklists, and print or
+              export reports. Your workspace is stored in this browser.
             </p>
           </div>
           <div>
             <strong>{pricing.display}</strong>
-            <p>USD one-time purchase through Whop</p>
+            <p>USD one-time payment through Whop · 12 months of access</p>
             <p>
-              {pricing.credits} included AI drafts when AI is enabled. Standard tools use zero AI
-              credits.
+              {pricing.credits} successful AI drafts per purchase period when AI is enabled, plus
+              unlimited standard tools during your pass. No automatic renewal. Buy again after
+              your pass ends.
             </p>
             <div className="hs-actions">
               {pricing.checkout ? (

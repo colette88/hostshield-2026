@@ -3,7 +3,13 @@ import { accessResponse, entitlement, sessionCookie, sessionUser } from '../../.
 export async function GET(request: NextRequest) {
   try {
     const user = await sessionUser(request.cookies.get(sessionCookie)?.value);
-    if (!user) return accessResponse({ signedIn: false, active: false, remaining: 0 });
+    if (!user)
+      return accessResponse({
+        signedIn: false,
+        active: false,
+        remaining: 0,
+        expiresAt: null,
+      });
     return accessResponse({
       signedIn: true,
       workspaceId: user,
@@ -12,7 +18,9 @@ export async function GET(request: NextRequest) {
     });
   } catch {
     return accessResponse(
-      { error: 'Account verification is temporarily unavailable. Please retry.' },
+      {
+        error: 'Account verification is temporarily unavailable. Please retry.',
+      },
       503,
     );
   }

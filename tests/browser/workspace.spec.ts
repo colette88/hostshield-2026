@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test('all seven demo tools connect on mobile and print without chrome', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const privateRequests: string[] = [];
+  page.on('request', (request) => {
+    if (/\/api\/(access|generate)(?:[/?]|$)/.test(request.url()))
+      privateRequests.push(request.url());
+  });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /Protect your property/ })).toBeVisible();
   await page.getByRole('link', { name: 'Explore the free demo' }).click();
@@ -38,8 +43,11 @@ test('all seven demo tools connect on mobile and print without chrome', async ({
   await expect(page.getByText(/CAD.*185\.50/).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(privateRequests).toEqual([]);
 });
-test('paid workspace UI creates, exports, deletes and restores a local property', async ({ page }) => {
+test('paid workspace UI creates, exports, deletes and restores a local property', async ({
+  page,
+}) => {
   await page.route('**/api/access', (route) =>
     route.fulfill({
       json: {
@@ -75,7 +83,9 @@ test('paid workspace UI creates, exports, deletes and restores a local property'
   await expect(page.getByRole('heading', { name: 'Juniper House' })).toBeVisible();
   await expect(page.getByText('Harbour Lodge')).toHaveCount(0);
 });
-test('anonymous visitor sees restoration and public privacy, never paid tools', async ({ page }) => {
+test('anonymous visitor sees restoration and public privacy, never paid tools', async ({
+  page,
+}) => {
   await page.goto('/workspace');
   await expect(page.getByRole('link', { name: 'Sign in with Whop' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Workspace tools' })).toHaveCount(0);
@@ -94,4 +104,27 @@ test('a long report produces a multipage PDF in the browser', async ({ page }) =
   const pdf = await page.pdf({ format: 'A4' });
   expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
   expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1);
+});
+
+test('workspace relocks on expiry without another user action', async ({ page }) => {
+  await page.clock.install();
+  const end = Date.now() + 15000;
+  await page.route('**/api/access', async (route) => {
+    const now = await page.evaluate(() => Date.now());
+    await route.fulfill({
+      json: {
+        signedIn: true,
+        active: now < end,
+        remaining: 19,
+        workspaceId: 'user_expiry_fixture',
+        expiresAt: new Date(end).toISOString(),
+      },
+    });
+  });
+  await page.goto('/workspace');
+  await expect(page.getByText('19 AI credits remaining')).toBeVisible();
+  await expect(page.getByText(/Access ends/)).toBeVisible();
+  await page.clock.fastForward(16000);
+  await expect(page.getByText(/A valid 12-month HostShield Pro pass is required/)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Workspace tools' })).toHaveCount(0);
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Download, Printer, ShieldCheck } from 'lucide-react';
 import {
   emptyWorkspace,
@@ -25,6 +25,7 @@ type Access = {
   workspaceId?: string;
   remaining: number;
   aiEnabled?: boolean;
+  expiresAt?: string | null;
 };
 const sample: Profile = {
   id: '71f41770-fa52-46e7-99c4-af995bf71d70',
@@ -85,17 +86,28 @@ export function WorkspaceApp({
   const [opened, setOpened] = useState<Report>();
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const storage = useRef('');
+  const verification = useRef(0);
   const storedValue = useRef<string | null>(null);
   const storageBlocked = useRef(false);
   const importInput = useRef<HTMLInputElement>(null);
   const profile = data.profiles.find((item) => item.id === selected) ?? data.profiles[0];
 
-  async function refresh() {
+  const go = useCallback((next: Section, transfer?: Handoff) => {
+    setSection(next);
+    setOpened(undefined);
+    setHandoff(transfer);
+    setDraft(defaultDraft);
+    setChecklist(null);
+    setNotice('');
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const check = ++verification.current;
     try {
       const response = await fetch('/api/access', { cache: 'no-store' });
       const details = await response.json();
+      if (check !== verification.current) return;
       if (!response.ok) {
-        setAccess(null);
         throw Error(details.error);
       }
       setAccess(details);
@@ -103,11 +115,15 @@ export function WorkspaceApp({
       if (details.active && details.workspaceId) {
         const key = 'hostshield-pro:v1:' + details.workspaceId;
         if (key !== storage.current) {
+          const raw = window.localStorage.getItem(key);
+          if (storage.current) {
+            go('dashboard');
+            setProfileForm(null);
+          }
           storage.current = key;
           setData(emptyWorkspace);
           setSelected('');
           storageBlocked.current = true;
-          const raw = window.localStorage.getItem(key);
           storedValue.current = raw;
           if (raw) {
             try {
@@ -123,11 +139,13 @@ export function WorkspaceApp({
         }
       }
     } catch (error) {
+      if (check !== verification.current) return;
+      setAccess(null);
       setAccessMessage(error instanceof Error ? error.message : 'Access could not be checked.');
     } finally {
-      setLoading(false);
+      if (check === verification.current) setLoading(false);
     }
-  }
+  }, [go]);
   useEffect(() => {
     if (demo) return;
     const timer = window.setTimeout(() => void refresh(), 0);
@@ -136,7 +154,21 @@ export function WorkspaceApp({
       window.clearTimeout(timer);
       window.clearInterval(checks);
     };
-  }, [demo]);
+  }, [demo, refresh]);
+
+  useEffect(() => {
+    if (demo || !access?.active || !access.expiresAt) return;
+    const delay = Date.parse(access.expiresAt) - Date.now();
+    if (!Number.isFinite(delay) || delay > 60000) return;
+    const timer = window.setTimeout(
+      () => {
+        setAccess(null);
+        void refresh();
+      },
+      Math.max(0, delay),
+    );
+    return () => window.clearTimeout(timer);
+  }, [access, demo, refresh]);
 
   function save(next: Workspace, replace = false) {
     if (!workspaceSchema.safeParse(next).success) {
@@ -171,23 +203,22 @@ export function WorkspaceApp({
     setData(next);
     return true;
   }
-  function go(next: Section, transfer?: Handoff) {
-    setSection(next);
-    setOpened(undefined);
-    setHandoff(transfer);
-    setDraft(defaultDraft);
-    setChecklist(null);
-    setNotice('');
-  }
   function saveProfile(event: FormEvent) {
     event.preventDefault();
     const checked = profileSchema.safeParse(profileForm);
     if (!checked.success) {
-      setNotice('Check property name, ISO currency code, unit count, capacity and field lengths.');
+      setNotice(
+        'Check property name, ISO currency code, unit count, capacity and field lengths.',
+      );
       return;
     }
     const item = checked.data;
-    if (save({ ...data, profiles: [...data.profiles.filter((old) => old.id !== item.id), item] })) {
+    if (
+      save({
+        ...data,
+        profiles: [...data.profiles.filter((old) => old.id !== item.id), item],
+      })
+    ) {
       setSelected(item.id);
       setProfileForm(null);
       setNotice('Property saved in this browser.');
@@ -206,7 +237,8 @@ export function WorkspaceApp({
     try {
       if (file.size > 5000000) throw Error();
       const imported = workspaceSchema.parse(JSON.parse(await file.text()));
-      if (!window.confirm('Replace the workspace on this browser with the selected backup?')) return;
+      if (!window.confirm('Replace the workspace on this browser with the selected backup?'))
+        return;
       if (save(imported, true)) {
         setSelected(imported.profiles[0]?.id ?? '');
         setProfileForm(null);
@@ -251,18 +283,30 @@ export function WorkspaceApp({
       propertyId: profile.id,
       date: draft.date ?? new Date().toISOString(),
     };
-    if (save({ ...data, reports: [item, ...data.reports.filter((report) => report.id !== item.id)] })) {
+    if (
+      save({
+        ...data,
+        reports: [item, ...data.reports.filter((report) => report.id !== item.id)],
+      })
+    ) {
       setDraft(item);
       setNotice(demo ? 'Sample saved for this demo visit.' : 'Report saved.');
     }
   }
   function saveChecklist(item: Checklist) {
-    if (!item.title.trim() || !item.tasks.length || item.tasks.some((task) => !task.text.trim())) {
+    if (
+      !item.title.trim() ||
+      !item.tasks.length ||
+      item.tasks.some((task) => !task.text.trim())
+    ) {
       setNotice('Enter a title and text for every checklist task.');
       return;
     }
     if (
-      save({ ...data, checklists: [item, ...data.checklists.filter((list) => list.id !== item.id)] })
+      save({
+        ...data,
+        checklists: [item, ...data.checklists.filter((list) => list.id !== item.id)],
+      })
     ) {
       setChecklist(item);
       setNotice(demo ? 'Sample saved for this demo visit.' : 'Checklist saved.');
@@ -296,7 +340,7 @@ export function WorkspaceApp({
             {loading
               ? 'Checking your Whop access…'
               : access?.signedIn
-                ? 'An eligible HostShield Pro purchase is required. Use the Whop account that made the purchase.'
+                ? 'A valid 12-month HostShield Pro pass is required. Recheck using your purchasing account or buy a new pass.'
                 : 'Sign in through Whop using the account you used to purchase HostShield Pro.'}
           </p>
           {accessMessage && <p role="status">{accessMessage}</p>}
@@ -315,7 +359,7 @@ export function WorkspaceApp({
               )}
               {pricing.checkout && (
                 <a href={pricing.checkout} className="hs-button">
-                  Buy through Whop · {pricing.display}
+                  Buy 12 months · {pricing.display}
                 </a>
               )}
               <Link className="hs-button" href="/demo">
@@ -345,6 +389,14 @@ export function WorkspaceApp({
           <div className="hs-actions">
             {!demo && (
               <>
+                {access?.expiresAt && (
+                  <span className="hs-pill">
+                    Access ends{' '}
+                    <time dateTime={access.expiresAt}>
+                      {new Date(access.expiresAt).toLocaleDateString()}
+                    </time>
+                  </span>
+                )}
                 <span className="hs-pill">{access?.remaining ?? 0} AI credits remaining</span>
                 <form action="/api/access/logout" method="post">
                   <button className="hs-button">Sign out</button>
@@ -452,11 +504,14 @@ export function WorkspaceApp({
               <section className="hs-panel">
                 <h2>Property profiles</h2>
                 <p>
-                  Data stays on this browser. Export a backup before clearing site data or changing
-                  devices.
+                  Data stays on this browser. Export a backup before clearing site data or
+                  changing devices.
                 </p>
                 <div className="hs-actions">
-                  <button className="hs-button solid" onClick={() => setProfileForm(newProfile())}>
+                  <button
+                    className="hs-button solid"
+                    onClick={() => setProfileForm(newProfile())}
+                  >
                     New property
                   </button>
                   {profile && (
@@ -508,7 +563,9 @@ export function WorkspaceApp({
                               />
                             ) : (
                               <input
-                                required={['name', 'currency', 'units', 'capacity'].includes(field)}
+                                required={['name', 'currency', 'units', 'capacity'].includes(
+                                  field,
+                                )}
                                 type={['units', 'capacity'].includes(field) ? 'number' : 'text'}
                                 min={typeof profileForm[field] === 'number' ? 1 : undefined}
                                 maxLength={
@@ -538,7 +595,11 @@ export function WorkspaceApp({
                     </div>
                     <div className="hs-actions">
                       <button className="hs-button solid">Save property</button>
-                      <button type="button" className="hs-button" onClick={() => setProfileForm(null)}>
+                      <button
+                        type="button"
+                        className="hs-button"
+                        onClick={() => setProfileForm(null)}
+                      >
                         Cancel
                       </button>
                     </div>
@@ -550,7 +611,8 @@ export function WorkspaceApp({
                     onClick={() =>
                       download(
                         'hostshield-workspace.json',
-                        window.localStorage.getItem(storage.current) ?? JSON.stringify(data, null, 2),
+                        window.localStorage.getItem(storage.current) ??
+                          JSON.stringify(data, null, 2),
                         'application/json',
                       )
                     }
@@ -571,7 +633,9 @@ export function WorkspaceApp({
                     className="hs-button danger"
                     onClick={() => {
                       if (
-                        window.confirm('Delete all local properties and saved work in this browser?')
+                        window.confirm(
+                          'Delete all local properties and saved work in this browser?',
+                        )
                       ) {
                         try {
                           window.localStorage.removeItem(storage.current);
@@ -635,7 +699,8 @@ export function WorkspaceApp({
                     <span>
                       <strong>{item.title}</strong>
                       <small>
-                        {item.tasks.filter((task) => task.done).length} of {item.tasks.length} complete
+                        {item.tasks.filter((task) => task.done).length} of {item.tasks.length}{' '}
+                        complete
                       </small>
                     </span>
                     <button
@@ -670,7 +735,14 @@ export function WorkspaceApp({
                 <ModulePanel
                   key={profile.id + section + (opened?.id ?? '') + (handoff?.template ?? '')}
                   record={opened?.record}
-                  {...{ section, profile, demo, handoff, checklist, saveChecklist }}
+                  {...{
+                    section,
+                    profile,
+                    demo,
+                    handoff,
+                    checklist,
+                    saveChecklist,
+                  }}
                   ai={Boolean(access?.aiEnabled)}
                   onAIBalance={() => void refresh()}
                   onDraft={(next) =>

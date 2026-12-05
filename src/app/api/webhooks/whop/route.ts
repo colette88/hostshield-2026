@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
-import { accessResponse, equals } from '../../../../lib/commerce';
+import { accessResponse, equals, userId } from '../../../../lib/commerce';
 import { transaction } from '../../../../lib/store';
 import { readText } from '../../../../lib/server';
 const types = [
@@ -9,11 +9,9 @@ const types = [
   'refund.updated',
   'dispute.created',
   'dispute.updated',
-  'membership.activated',
-  'membership.updated',
 ];
 const envelope = z.object({
-  id: z.string().max(120),
+  id: z.string().min(1).max(120),
   type: z.string(),
   account_id: z.string().optional(),
   company_id: z.string().optional(),
@@ -57,26 +55,43 @@ export async function POST(request: Request) {
         [event.id],
       );
       if (!inserted.rowCount) return;
-      const payment = event.data.payment;
-      const paymentId =
-        event.data.payment_id ??
-        (typeof payment === 'object' && payment !== null && 'id' in payment ? payment.id : undefined) ??
-        (event.type === 'payment.succeeded' ? event.data.id : undefined);
-      if (typeof paymentId === 'string') {
-        await db.query('UPDATE hostshield.accounts SET invalidated_at=now() WHERE payment_id=$1', [
-          paymentId,
-        ]);
+      const data = z
+        .object({
+          id: z.string().optional(),
+          payment_id: z.string().optional(),
+          user: z.object({ id: userId }).nullish(),
+          buyer: z.object({ user_id: userId.nullish() }).nullish(),
+          payment: z
+            .object({
+              id: z.string(),
+              user: z.object({ id: userId }).nullish(),
+            })
+            .nullish(),
+        })
+        .parse(event.data);
+      const success = event.type === 'payment.succeeded';
+      const paymentId = success ? data.id : (data.payment?.id ?? data.payment_id);
+      const user = data.user?.id ?? data.payment?.user?.id ?? data.buyer?.user_id;
+      await db.query('UPDATE hostshield.purchase_revision SET revision=revision+1');
+      if (paymentId || user) {
+        await db.query(
+          `UPDATE hostshield.accounts SET invalidated_at=clock_timestamp()
+           WHERE payment_id=$1 OR id=$2`,
+          [paymentId ?? null, user ?? null],
+        );
       } else {
-        const member = z.object({ user_id: z.string() }).safeParse(event.data);
-        if (member.success)
-          await db.query('UPDATE hostshield.accounts SET invalidated_at=now() WHERE id=$1', [
-            member.data.user_id,
-          ]);
+        await db.query(
+          'UPDATE hostshield.accounts SET invalidated_at=clock_timestamp() WHERE active',
+        );
       }
     });
     return accessResponse({ received: true });
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof z.ZodError || error instanceof RangeError)
+    if (
+      error instanceof SyntaxError ||
+      error instanceof z.ZodError ||
+      error instanceof RangeError
+    )
       return accessResponse({ error: 'Invalid event.' }, 400);
     return accessResponse({ error: 'Webhook temporarily unavailable.' }, 503);
   }

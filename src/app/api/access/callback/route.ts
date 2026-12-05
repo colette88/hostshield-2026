@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
       !state ||
       !verifier ||
       !signature ||
-      Number(expires) < Date.now() ||
+      !/^\d{13}$/.test(expires) ||
+      Number(expires) <= Date.now() ||
       !equals(state, url.searchParams.get('state') ?? '') ||
       !equals(signature, oauthSignature([state, verifier, expires].join('.'))) ||
       !code ||
@@ -43,7 +44,9 @@ export async function GET(request: NextRequest) {
       redirect: 'error',
     });
     if (!exchange.ok) throw Error();
-    const { access_token } = z.object({ access_token: z.string().min(1) }).parse(await exchange.json());
+    const { access_token } = z
+      .object({ access_token: z.string().min(1) })
+      .parse(await exchange.json());
     const identity = await fetch(config.host + '/oauth/userinfo', {
       headers: { Authorization: 'Bearer ' + access_token },
       cache: 'no-store',
@@ -54,7 +57,10 @@ export async function GET(request: NextRequest) {
     const { sub } = z.object({ sub: userId }).parse(await identity.json());
     const session = await createSession(sub);
     response = NextResponse.redirect(new URL('/workspace', config.origin));
-    response.cookies.set(sessionCookie, session, { ...cookieOptions(), maxAge: 2592000 });
+    response.cookies.set(sessionCookie, session, {
+      ...cookieOptions(),
+      maxAge: 2592000,
+    });
   } catch {
     response = NextResponse.redirect(new URL('/workspace?access=failed', request.url));
   }
