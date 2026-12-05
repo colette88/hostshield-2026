@@ -891,6 +891,6 @@
   flex-direction: column;
   gap: 5px;
 }
-.hs-form .hs-fields :is(input, textarea) {
+.hs-workarea .hs-form .hs-fields :is(input, textarea) {
   margin-top: auto;
 }
