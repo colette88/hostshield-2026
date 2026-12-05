@@ -85,10 +85,10 @@
   border-radius: 8px;
   background: var(--hs-ink);
   color: white;
-  transform: translateY(-160%);
+  clip-path: inset(50%);
 }
 .hs-skip:focus {
-  transform: none;
+  clip-path: none;
 }
 .hs-footer {
   display: flex;
@@ -881,4 +881,16 @@
 }
 .hs-form fieldset {
   min-width: 0;
+}
+
+.hs-form fieldset:last-of-type .hs-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+.hs-form .hs-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hs-form .hs-fields :is(input, textarea) {
+  margin-top: auto;
 }
