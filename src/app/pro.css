@@ -649,6 +649,10 @@
   min-width: 0;
   margin: 0;
 }
+.hs-module .hs-actions > label {
+  flex: 0 1 260px;
+  max-width: 100%;
+}
 .hs-module .hs-actions:has(label),
 .hs-loss {
   align-items: end;

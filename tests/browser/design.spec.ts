@@ -1,8 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { modules } from '../../src/lib/workspace';
 
-async function expectFit(page: Page, width: number) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+async function expectFit(page: Page, width: number, section = 'page') {
+  const layout = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    overflow: Array.from(document.querySelectorAll('main *'))
+      .filter(
+        (element) =>
+          element.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5,
+      )
+      .slice(0, 8)
+      .map((element) => element.tagName + ':' + element.className),
+  }));
+  expect(layout.width, section + ' overflow: ' + layout.overflow.join(', ')).toBeLessThanOrEqual(
     width,
   );
 }
@@ -40,7 +50,7 @@ for (const [size, width, height] of [
       await button.click();
       await expect(button).toHaveAttribute('aria-current', 'page');
       await expect(current.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      await expectFit(page, width);
+      await expectFit(page, width, title);
       expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
     await nav.getByRole('button', { name: 'Document studio', exact: true }).click();
