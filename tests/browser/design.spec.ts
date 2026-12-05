@@ -10,7 +10,14 @@ async function expectFit(page: Page, width: number, section = 'page') {
           element.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5,
       )
       .slice(0, 8)
-      .map((element) => element.tagName + ':' + element.className),
+      .map(
+        (element) =>
+          element.tagName +
+          ':' +
+          element.className +
+          ' ' +
+          element.textContent?.trim().slice(0, 90),
+      ),
   }));
   expect(layout.width, section + ' overflow: ' + layout.overflow.join(', ')).toBeLessThanOrEqual(
     width,

@@ -480,6 +480,10 @@
   font-weight: 650;
   color: var(--hs-soft);
 }
+.hs-sidebar button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .hs-sidebar button svg {
   color: var(--hs-accent-deep);
 }
