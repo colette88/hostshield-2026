@@ -796,9 +796,12 @@ export function calculate(kind: Calculator, values: number[]) {
   return result;
 }
 export function money(value: number, currency: string) {
-  return new Intl.NumberFormat(undefined, {
+  const format = new Intl.NumberFormat(undefined, {
     style: 'currency',
     currency,
     currencyDisplay: 'code',
-  }).format(value);
+  });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  const amount = Math.abs(value) < 0.5 * 10 ** -digits ? 0 : value;
+  return format.format(amount);
 }

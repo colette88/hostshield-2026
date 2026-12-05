@@ -4,7 +4,7 @@ HostShield Pro is Provision Studio’s hospitality operations workspace. Its sev
 
 ## Browser-based launch checklist
 
-Keep the current production deployment serving customers until the following checks pass. Use an isolated Vercel preview and Whop’s sandbox for the first round. Sandbox and production have separate identities, keys, products and payment activity.
+Keep the PR separate from production until the following checks pass. In Vercel → Domains, confirm the actual canonical host before setting `APP_URL`. The repository’s recorded homepage returned `DEPLOYMENT_NOT_FOUND` when checked during delivery. Use an isolated Vercel preview and Whop’s sandbox for the first round. Sandbox and production have separate identities, keys, products and payment activity.
 
 | Step | Where | Required settings | How to verify |
 | --- | --- | --- | --- |

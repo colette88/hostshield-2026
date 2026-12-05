@@ -82,3 +82,16 @@ test('anonymous visitor sees restoration and public privacy, never paid tools', 
   await page.getByRole('link', { name: 'Privacy', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Privacy and product terms' })).toBeVisible();
 });
+
+test('a long report produces a multipage PDF in the browser', async ({ page }) => {
+  await page.goto('/demo?tool=documents');
+  await page.getByRole('button', { name: 'Review document' }).click();
+  const content = Array.from(
+    { length: 120 },
+    (_, i) => `Operating instruction ${i + 1} · Record checks and assigned responsibilities.`,
+  ).join('\n\n');
+  await page.getByLabel('Report content').fill(content);
+  const pdf = await page.pdf({ format: 'A4' });
+  expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
+  expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1);
+});

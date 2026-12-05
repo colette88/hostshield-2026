@@ -11,6 +11,7 @@ import {
   emptyWorkspace,
   guestMessage,
   newProfile,
+  money,
   questions,
   workspaceSchema,
 } from '../src/lib/workspace';
@@ -67,6 +68,11 @@ test('financial formulas use provided amounts and reject invalid denominators an
   assert.throws(() => calculate('Break-even occupancy', [1000, 50, 0]));
   assert.throws(() => calculate('Refund exposure', [100, 110, 5]));
   assert.throws(() => calculate('Cost per stay', [50, 1.5]));
+});
+test('currencies use their precision and tiny floating-point losses display as zero', () => {
+  assert.equal(money(calculate('Booking profitability', [0.3, 0.1, 0.2]), 'USD'), money(0, 'USD'));
+  assert.match(money(11.6, 'JPY'), /12/);
+  assert.match(money(1.1234, 'KWD'), /123/);
 });
 test('workspace imports validate currency, ownership links and IDs', () => {
   const property = { ...newProfile(), name: 'River House' };
